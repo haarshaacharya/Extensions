@@ -1,107 +1,201 @@
+
 (() => {
-  const STYLE_ID = "instagram-extension-hide-style";
-  const processed = new WeakSet();
+  const STYLE_ID = "instagram-extension-style";
+  const OVERLAY_ID = "instagram-extension-home-overlay";
 
   function normalize(value) {
-    return (value || "").trim().replace(/^@/, "").toLocaleLowerCase();
+    return (value || "").trim().replace(/^@/, "").toLowerCase();
   }
 
-  function profileUsernameFromLink(link) {
-    try {
-      const url = new URL(link.href, location.origin);
-      if (url.origin !== location.origin) return "";
-      const parts = url.pathname.split("/").filter(Boolean);
-      if (parts.length !== 1) return "";
-      const reserved = new Set(["explore", "direct", "accounts", "about", "developer", "legal", "reels", "stories", "p"]);
-      const candidate = normalize(parts[0]);
-      return reserved.has(candidate) ? "" : candidate;
-    } catch {
-      return "";
-    }
+  function getBlockedList() {
+    return chrome.storage.sync.get({ blockedItems: [] });
+  }
+
+  function getCurrentUsername() {
+    const parts = location.pathname.split("/").filter(Boolean);
+    if (parts.length !== 1) return "";
+
+    const reserved = [
+      "explore", "direct", "accounts", "about",
+      "developer", "legal", "reels", "stories", "p"
+    ];
+
+    const username = normalize(parts[0]);
+    return reserved.includes(username) ? "" : username;
   }
 
   function installStyle() {
     if (document.getElementById(STYLE_ID)) return;
+
     const style = document.createElement("style");
     style.id = STYLE_ID;
+
     style.textContent = `
-      [data-ig-extension-blocked="true"] { display: none !important; }
-      body.ig-extension-profile-blocked { visibility: hidden !important; }
+      [data-ig-extension-blocked="true"] {
+        display: none !important;
+      }
+
+      body.ig-extension-profile-blocked > * {
+        visibility: hidden !important;
+      }
+
+      #${OVERLAY_ID} {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 2147483647 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-direction: column !important;
+        gap: 18px !important;
+        background: #080808 !important;
+        color: white !important;
+        font-family: Arial, sans-serif !important;
+      }
+
+      #${OVERLAY_ID} button {
+        border: none;
+        border-radius: 9px;
+        padding: 13px 25px;
+        background: linear-gradient(100deg,#833ab4,#e1306c,#fd1d1d);
+        color: white;
+        font-size: 15px;
+        font-weight: bold;
+        cursor: pointer;
+      }
     `;
-    document.documentElement.appendChild(style);
+
+    document.head.appendChild(style);
   }
 
-  function collectCandidates(root) {
-    const found = new Set();
-    if (root.nodeType === Node.ELEMENT_NODE && root.matches("a[href]")) found.add(root);
-    root.querySelectorAll?.("a[href]").forEach(a => found.add(a));
-    return found;
+  function showBlockedScreen(username) {
+    document.body.classList.add("ig-extension-profile-blocked");
+
+    if (document.getElementById(OVERLAY_ID)) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = OVERLAY_ID;
+
+    const title = document.createElement("h2");
+    title.textContent = "Profile Blocked";
+
+    const message = document.createElement("p");
+    message.textContent = `@${username} is on your blocked list.`;
+
+    const button = document.createElement("button");
+    button.textContent = "← Back to Instagram Home";
+
+    button.onclick = () => {
+      location.href = "https://www.instagram.com/";
+    };
+
+    overlay.append(title, message, button);
+    document.body.appendChild(overlay);
   }
 
-  function findHideContainer(anchor) {
-    // Instagram changes its markup often; use a nearby card/list container conservatively.
-    return anchor.closest("article") ||
-      anchor.closest('[role="dialog"]') ||
+  function removeBlockedScreen() {
+    document.body.classList.remove("ig-extension-profile-blocked");
+    document.getElementById(OVERLAY_ID)?.remove();
+  }
+
+  function getHideContainer(anchor) {
+    return (
+      anchor.closest("article") ||
       anchor.closest('[role="listitem"]') ||
       anchor.closest("li") ||
       anchor.parentElement?.parentElement ||
-      anchor;
+      anchor
+    );
   }
 
   async function applyBlocks() {
+    if (!document.body || !document.head) return;
+
     installStyle();
-    const { blockedItems = [] } = await chrome.storage.sync.get({ blockedItems: [] });
-    const blocked = new Set(blockedItems.map(normalize).filter(Boolean));
-    const currentPath = location.pathname.split("/").filter(Boolean);
-    if (currentPath.length === 1 && blocked.has(normalize(currentPath[0]))) {
-      document.body.classList.add("ig-extension-profile-blocked");
-    } else {
-      document.body.classList.remove("ig-extension-profile-blocked");
+
+    const { blockedItems = [] } = await getBlockedList();
+
+    const blocked = new Set(
+      blockedItems.map(normalize).filter(Boolean)
+    );
+
+    // Block currently opened profile
+    const currentUsername = getCurrentUsername();
+
+    if (currentUsername && blocked.has(currentUsername)) {
+      showBlockedScreen(currentUsername);
+      return;
     }
 
-    for (const anchor of collectCandidates(document)) {
-      const username = profileUsernameFromLink(anchor);
-      if (!username || !blocked.has(username)) continue;
-      const container = findHideContainer(anchor);
-      container?.setAttribute("data-ig-extension-blocked", "true");
-    }
+    removeBlockedScreen();
 
-    // Also hide visible labels matching an exact blocked display name.
-    // This is intentionally exact matching to avoid hiding unrelated words.
-    const nameItems = [...blocked].filter(item => item.includes(" "));
-    if (nameItems.length) {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const textNodes = [];
-      while (walker.nextNode()) textNodes.push(walker.currentNode);
-      for (const node of textNodes) {
-        const text = normalize(node.nodeValue);
-        if (!text) continue;
-        if (nameItems.includes(text)) {
-          const parent = node.parentElement;
-          const container = parent?.closest("article,[role='listitem'],li") || parent?.parentElement;
-          container?.setAttribute("data-ig-extension-blocked", "true");
+    // Hide matching profiles and account links
+    document.querySelectorAll("a[href]").forEach(anchor => {
+      try {
+        const url = new URL(anchor.href, location.origin);
+
+        if (url.origin !== location.origin) return;
+
+        const parts = url.pathname.split("/").filter(Boolean);
+
+        if (parts.length !== 1) return;
+
+        const username = normalize(parts[0]);
+
+        const reserved = [
+          "explore", "direct", "accounts", "about",
+          "developer", "legal", "reels", "stories", "p"
+        ];
+
+        if (reserved.includes(username)) return;
+
+        if (blocked.has(username)) {
+          getHideContainer(anchor)?.setAttribute(
+            "data-ig-extension-blocked",
+            "true"
+          );
         }
+      } catch (error) {
+        // Ignore invalid links
       }
-    }
+    });
   }
 
-  let scheduled = false;
+  let timer;
+
   function scheduleApply() {
-    if (scheduled) return;
-    scheduled = true;
-    setTimeout(() => {
-      scheduled = false;
-      applyBlocks();
-    }, 250);
+    clearTimeout(timer);
+    timer = setTimeout(applyBlocks, 300);
   }
 
   const observer = new MutationObserver(scheduleApply);
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "sync" && changes.blockedItems) {
-      document.querySelectorAll('[data-ig-extension-blocked="true"]').forEach(el => el.removeAttribute("data-ig-extension-blocked"));
+      document.querySelectorAll(
+        '[data-ig-extension-blocked="true"]'
+      ).forEach(element => {
+        element.removeAttribute("data-ig-extension-blocked");
+      });
+
       scheduleApply();
     }
   });
+
+  // Detect Instagram SPA navigation
+  let previousUrl = location.href;
+
+  setInterval(() => {
+    if (location.href !== previousUrl) {
+      previousUrl = location.href;
+      scheduleApply();
+    }
+  }, 500);
+
   applyBlocks();
 })();

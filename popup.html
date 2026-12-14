@@ -1,33 +1,64 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Instagram Extension</title>
   <link rel="stylesheet" href="popup.css">
 </head>
+
 <body>
   <main>
     <header>
       <div class="logo">IG</div>
-      <div><h1>Instagram Extension</h1><p>Hide profiles you don't want to see</p></div>
+
+      <div>
+        <h1>Instagram Extension</h1>
+        <p>Hide profiles you don't want to see</p>
+      </div>
     </header>
+
     <section class="add">
-      <label for="entry">Actress name or Instagram username</label>
+      <label for="entry">
+        Person name or Instagram username
+      </label>
+
       <div class="entry-row">
-        <input id="entry" type="text" placeholder="e.g. aliaabhatt" maxlength="80">
+        <input
+          id="entry"
+          type="text"
+          placeholder="Enter Instagram username"
+          maxlength="80"
+        >
+
         <button id="add">Add</button>
       </div>
-      <small>Username works best. You can enter a display name too.</small>
+
+      <small>
+        Enter any person's Instagram username.
+        Username works best.
+      </small>
+
       <p id="status" role="status"></p>
     </section>
+
     <section>
-      <div class="list-heading"><h2>Blocked list</h2><span id="count">0</span></div>
+      <div class="list-heading">
+        <h2>Blocked list</h2>
+        <span id="count">0</span>
+      </div>
+
       <ul id="blocked"></ul>
-      <p id="empty">No blocked names yet.</p>
+
+      <p id="empty">No blocked accounts yet.</p>
     </section>
-    <footer>Changes are saved automatically on this browser.</footer>
+
+    <footer>
+      Changes are saved automatically on this browser.
+    </footer>
   </main>
+
   <script src="popup.js"></script>
 </body>
 </html>
