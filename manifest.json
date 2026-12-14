@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram Extension",
+  "version": "1.0.0",
+  "description": "Hide Instagram profiles and content matching names or usernames you block.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.instagram.com/*"],
+  "action": {
+    "default_title": "Instagram Extension",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [{
+    "matches": ["https://www.instagram.com/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
+}
